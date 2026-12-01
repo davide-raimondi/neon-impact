@@ -57,6 +57,152 @@ let enemiesKilled = 0, targetKills = 25;
 let combo = 0, comboTimer = 0, hitStop = 0, tutorialTimer = 0, levelTitleTimer = 0; 
 let paused = false;
 let highScore = Number(localStorage.getItem("neonHighScore")) || 0;
+let gems = Number(localStorage.getItem("neonGems")) || 0;
+
+// --- SALVATAGGIO E GRAFICHE PIXEL ART DEL NEGOZIO ---
+const defaultUpgrades = { armor: 0, plasma: 0, laser: 0, shield: 0, thruster: 0, heart: 0 };
+let upgrades = { ...defaultUpgrades };
+try {
+    const savedUpg = JSON.parse(localStorage.getItem("neonUpgrades"));
+    if (savedUpg) upgrades = { ...defaultUpgrades, ...savedUpg };
+} catch (e) {}
+
+function saveShopProgress() {
+    localStorage.setItem("neonGems", gems);
+    localStorage.setItem("neonUpgrades", JSON.stringify(upgrades));
+}
+
+const SHOP_PIXEL_ART = {
+    armor: {
+        palette: { '1': '#00ffff', '2': '#00ff66', '3': '#ffffff', '4': '#005544' },
+        grid: [
+            "..11111111..",
+            ".1331111331.",
+            "132222222231",
+            "122433334221",
+            "124322223421",
+            "124323323421",
+            "124322223421",
+            ".1243333421.",
+            ".1222222221.",
+            "..12222221..",
+            "...122221...",
+            "....1111...."
+        ]
+    },
+    plasma: {
+        palette: { '1': '#ff0055', '2': '#ff9900', '3': '#ffffff', '4': '#00ffff' },
+        grid: [
+            "......11....",
+            "....112211..",
+            "..1133222211",
+            "443333222231",
+            "443333222231",
+            "..1133222211",
+            "....112211..",
+            "......11....",
+            "....112211..",
+            "..4433222211",
+            "..4433222211",
+            "....111111.."
+        ]
+    },
+    laser: {
+        palette: { '1': '#00ffff', '2': '#ff00ff', '3': '#ffffff', '4': '#005588' },
+        grid: [
+            "....1111....",
+            "..11333311..",
+            ".1332222331.",
+            "132211112231",
+            "132133331231",
+            "132133331231",
+            "132211112231",
+            ".1332222331.",
+            "..11433411..",
+            "....4334....",
+            "...443344...",
+            "...444444..."
+        ]
+    },
+    shield: {
+        palette: { '1': '#0088ff', '2': '#00ffff', '3': '#ffffff', '4': '#002266' },
+        grid: [
+            "...222222...",
+            "..21111112..",
+            ".2144334412.",
+            "214432234412",
+            "214323323412",
+            "213231132312",
+            "213231132312",
+            "214323323412",
+            "214432234412",
+            ".2144334412.",
+            "..21111112..",
+            "...222222..."
+        ]
+    },
+    thruster: {
+        palette: { '1': '#00ffff', '2': '#ffff00', '3': '#ffffff', '4': '#ff0055' },
+        grid: [
+            "....1111....",
+            "...133331...",
+            "..13111131..",
+            "..13133131..",
+            ".1131331311.",
+            ".1331111331.",
+            "111111111111",
+            "..44222244..",
+            "...423324...",
+            "...423324...",
+            "....4224....",
+            ".....44....."
+        ]
+    },
+    heart: {
+        palette: { '1': '#ff0055', '2': '#ff6699', '3': '#ffffff', '4': '#990033' },
+        grid: [
+            ".1111..1111.",
+            "122221122221",
+            "123321122241",
+            "123222222241",
+            "122222222441",
+            ".1222222441.",
+            "..12222441..",
+            "...122441...",
+            "....1441....",
+            ".....11.....",
+            "............",
+            "............"
+        ]
+    }
+};
+
+function drawPixelArt(sprite, x, y, scale) {
+    if (!sprite) return;
+    for (let r = 0; r < sprite.grid.length; r++) {
+        const row = sprite.grid[r];
+        for (let c = 0; c < row.length; c++) {
+            const ch = row[c];
+            if (ch !== '.' && sprite.palette[ch]) {
+                ctx.fillStyle = sprite.palette[ch];
+                ctx.fillRect(x + c * scale, y + r * scale, scale, scale);
+            }
+        }
+    }
+}
+
+const SHOP_PRODUCTS = [
+    { id: "armor", max: 5, baseCost: 40, name_it: "CORAZZA NANO", name_en: "NANO ARMOR", desc_it: "+20 Vita Massima", desc_en: "+20 Max HP" },
+    { id: "plasma", max: 5, baseCost: 50, name_it: "CANNONI PLASMA", name_en: "PLASMA CANNONS", desc_it: "+25% Danno Colpi", desc_en: "+25% Bullet Dmg" },
+    { id: "laser", max: 5, baseCost: 60, name_it: "SUPER LASER", name_en: "SUPER LASER", desc_it: "+Carica e Durata", desc_en: "+Charge & Duration" },
+    { id: "shield", max: 5, baseCost: 45, name_it: "SCUDO ENERGIA", name_en: "ENERGY SHIELD", desc_it: "+Durata Scudo", desc_en: "+Shield Duration" },
+    { id: "thruster", max: 5, baseCost: 40, name_it: "TURBO MOTORI", name_en: "TURBO ENGINES", desc_it: "+Reattività Volo", desc_en: "+Move Speed" },
+    { id: "heart", max: 2, baseCost: 120, name_it: "CUORE EXTRA", name_en: "EXTRA HEART", desc_it: "+1 Vita Iniziale", desc_en: "+1 Starting Life" }
+];
+
+function getProductCost(item) {
+    return item.baseCost * ((upgrades[item.id] || 0) + 1);
+}
 
 let spaceDebris = [];
 let stars = [];
@@ -66,6 +212,7 @@ let currentLang = localStorage.getItem("neonLang") || "it";
 let soundEnabled = localStorage.getItem("neonSound") !== "false";
 let leftHanded = localStorage.getItem("neonHandedness") === "true"; 
 let returnToPause = false;
+let shopReturnState = "MENU";
 
 const MAX_LEVEL = 5;
 let gameTick = 0; 
@@ -92,21 +239,47 @@ class EnemyBagSpawner {
 let enemySpawner = new EnemyBagSpawner({ SHOOT: 4, FLY: 3, HEAVY: 1, KAMI: 2 });
 
 const translations = {
-    it: { title: "NEON IMPACT", subtitle: "PROTOCOL ZERO", record: "RECORD: ", startPrompt: "Tocca per iniziare", paused: "PAUSA", levelClear: "SISTEMA VIOLATO!", levelClearSub: "Tocca per il Livello ", gameOver: "SYSTEM FAILURE", gameOverSub: "Punteggio: {score}", victory: "COMPLETATO!", victorySub: "Punteggio: {score}", returnMenu: "Tocca per il Menu", bossWarning: "! BOSS RILEVATO !", tutorialMove: "👆 SCORRI", tutorialMoveSub: "PER MUOVERTI", tutorialShoot: "🎯 TIENI PREMUTO", tutorialShootSub: "PER SPARARE", score: "PUNTEGGIO: ", highScoreHUD: "RECORD: ", levelHUD: "LIVELLO", settings: "IMPOSTAZIONI", audio: "AUDIO: ", lang: "LINGUA: ", controls: "MOVIMENTO: ", rightHand: "DESTRA", leftHand: "SINISTRA", mainMenu: "MENU PRINCIPALE", on: "ON", off: "OFF" },
-    en: { title: "NEON IMPACT", subtitle: "PROTOCOL ZERO", record: "RECORD: ", startPrompt: "Tap to start", paused: "PAUSED", levelClear: "SYSTEM BREACHED!", levelClearSub: "Tap for Level ", gameOver: "SYSTEM FAILURE", gameOverSub: "Score: {score}", victory: "COMPLETED!", victorySub: "Score: {score}", returnMenu: "Tap for Menu", bossWarning: "! BOSS DETECTED !", tutorialMove: "👆 SWIPE", tutorialMoveSub: "TO MOVE", tutorialShoot: "🎯 HOLD", tutorialShootSub: "TO SHOOT", score: "SCORE: ", highScoreHUD: "RECORD: ", levelHUD: "LEVEL", settings: "SETTINGS", audio: "AUDIO: ", lang: "LANGUAGE: ", controls: "MOVEMENT: ", rightHand: "RIGHT", leftHand: "LEFT", mainMenu: "MAIN MENU", on: "ON", off: "OFF" }
+    it: {
+        title: "NEON IMPACT", subtitle: "PROTOCOL ZERO", record: "RECORD: ", startPrompt: "Tocca per iniziare",
+        paused: "PAUSA", levelClear: "SISTEMA VIOLATO!", levelClearSub: "Tocca per il Livello ",
+        gameOver: "SYSTEM FAILURE", gameOverSub: "Punteggio: {score}", victory: "COMPLETATO!", victorySub: "Punteggio: {score}",
+        returnMenu: "Tocca per il Menu", bossWarning: "! BOSS RILEVATO !",
+        tutorialMove: "👆 SCORRI", tutorialMoveSub: "PER MUOVERTI", tutorialShoot: "🎯 TIENI PREMUTO", tutorialShootSub: "PER SPARARE",
+        score: "PUNTEGGIO: ", highScoreHUD: "RECORD: ", levelHUD: "LIVELLO",
+        settings: "IMPOSTAZIONI", shop: "NEGOZIO", shopTitle: "NEGOZIO POTENZIAMENTI",
+        buy: "COMPRA", maxed: "MAX",
+        audio: "AUDIO: ", lang: "LINGUA: ", controls: "MOVIMENTO: ", rightHand: "DESTRA", leftHand: "SINISTRA",
+        mainMenu: "MENU PRINCIPALE", on: "ON", off: "OFF"
+    },
+    en: {
+        title: "NEON IMPACT", subtitle: "PROTOCOL ZERO", record: "RECORD: ", startPrompt: "Tap to start",
+        paused: "PAUSED", levelClear: "SYSTEM BREACHED!", levelClearSub: "Tap for Level ",
+        gameOver: "SYSTEM FAILURE", gameOverSub: "Score: {score}", victory: "COMPLETED!", victorySub: "Score: {score}",
+        returnMenu: "Tap for Menu", bossWarning: "! BOSS DETECTED !",
+        tutorialMove: "👆 SWIPE", tutorialMoveSub: "TO MOVE", tutorialShoot: "🎯 HOLD", tutorialShootSub: "TO SHOOT",
+        score: "SCORE: ", highScoreHUD: "RECORD: ", levelHUD: "LEVEL",
+        settings: "SETTINGS", shop: "SHOP", shopTitle: "UPGRADE SHOP",
+        buy: "BUY", maxed: "MAX",
+        audio: "AUDIO: ", lang: "LANGUAGE: ", controls: "MOVEMENT: ", rightHand: "RIGHT", leftHand: "LEFT",
+        mainMenu: "MAIN MENU", on: "ON", off: "OFF"
+    }
 };
 function t(key) { return translations[currentLang][key]; }
 
 const player = { 
     x: 140, y: 0, targetX: 140, targetY: 0, tilt: 0, muzzleFlash: 0,
     w: 34, h: 32, hp: 100, maxHp: 100, lives: 3, weapon: 1, 
-    shootCooldown: 0, color: "#00ffff", invulnTimer: 0, shieldTimer: 0, damageFlash: 0 
+    shootCooldown: 0, color: "#00ffff", invulnTimer: 0, shieldTimer: 0, damageFlash: 0,
+    laserCharge: 0, laserActive: false, laserTimer: 0, laserMaxTimer: 180
 };
 
 let bullets = [], enemyBullets = [], enemies = [], particles = [], drops = [], popups = [], playerTrails = [];
 let enemySpawnTimer = 0, itemSpawnTimer = 0, bossDefeatFlash = 0;
 
-const buttons = { pause: { x: 0, y: 35, r: 20, label: "‖", pressed: false } };
+const buttons = {
+    pause: { x: 0, y: 35, r: 20, label: "‖", pressed: false },
+    laser: { x: 0, y: 0, w: 56, h: 56 }
+};
 
 function getLevelColor() { return ["#00ffff", "#00ff66", "#ff00ff", "#ffff00", "#ff3333"][Math.min(gameLevel-1, 4)]; }
 
@@ -142,7 +315,13 @@ function resizeCanvas() {
     }
 
     ctx.imageSmoothingEnabled = false; 
-    buttons.pause.x = canvas.width - 45; 
+    buttons.pause.x = canvas.width - 45;
+    buttons.pause.y = 35;
+
+    // Pulsante Laser spostato IN BASSO AL CENTRO
+    buttons.laser.x = Math.floor((canvas.width - buttons.laser.w) / 2);
+    buttons.laser.y = canvas.height - buttons.laser.h - 14;
+
     if (player.y === 0) {
         player.y = canvas.height / 2;
         player.targetY = canvas.height / 2;
@@ -228,10 +407,76 @@ function playSound(type) {
 
 function updateHighScore() { if (score > highScore) { highScore = score; localStorage.setItem("neonHighScore", highScore); } }
 
+function addGems(amount) {
+    gems += amount;
+    localStorage.setItem("neonGems", gems);
+}
+
+function activatePlayerLaser() {
+    if (player.laserCharge >= 100 && !player.laserActive && gameState === "PLAY" && !paused) {
+        player.laserActive = true;
+        player.laserCharge = 0;
+        player.laserMaxTimer = 160 + (upgrades.laser * 25);
+        player.laserTimer = player.laserMaxTimer;
+        screenShake = 10;
+        playSound('laser');
+        return true;
+    }
+    return false;
+}
+
+function isHitLaserButton(tx, ty) {
+    const lb = buttons.laser;
+    return tx >= lb.x - 10 && tx <= lb.x + lb.w + 10 && ty >= lb.y - 10 && ty <= lb.y + lb.h + 10;
+}
+
 // --- GESTIONE INTERFACCIA E PUNTATORI ---
 function handleMenuPointer(tx, ty) {
     initAudio();
     tryLockLandscape();
+
+    if (gameState === "SHOP") {
+        // Pulsante X chiusura Negozio in alto a destra
+        if (tx > canvas.width - 75 && tx < canvas.width - 10 && ty > 10 && ty < 65) {
+            gameState = shopReturnState;
+            if (gameState === "PLAY") paused = true;
+            playSound('up');
+            return true;
+        }
+
+        const cols = 3, rows = 2;
+        const padX = 20, gapX = 14, gapY = 12, topY = 66;
+        const availW = canvas.width - padX * 2;
+        const availH = canvas.height - topY - 16;
+        const cardW = Math.floor((availW - gapX * (cols - 1)) / cols);
+        const cardH = Math.min(135, Math.floor((availH - gapY * (rows - 1)) / rows));
+
+        for (let idx = 0; idx < SHOP_PRODUCTS.length; idx++) {
+            const item = SHOP_PRODUCTS[idx];
+            const c = idx % cols;
+            const r = Math.floor(idx / cols);
+            const cx = padX + c * (cardW + gapX);
+            const cy = topY + r * (cardH + gapY);
+
+            if (tx >= cx && tx <= cx + cardW && ty >= cy && ty <= cy + cardH) {
+                const lvl = upgrades[item.id] || 0;
+                const cost = getProductCost(item);
+                if (lvl < item.max && gems >= cost) {
+                    gems -= cost;
+                    upgrades[item.id] = lvl + 1;
+                    saveShopProgress();
+                    player.maxHp = 100 + (upgrades.armor * 20);
+                    if (item.id === "armor") player.hp = Math.min(player.maxHp, player.hp + 20);
+                    if (item.id === "heart") player.lives = Math.min(5, player.lives + 1);
+                    playSound('up');
+                } else {
+                    playSound('hurt');
+                }
+                return true;
+            }
+        }
+        return true;
+    }
 
     if (gameState === "SETTINGS" || paused) {
         if (tx > canvas.width - 70 && tx < canvas.width - 10 && ty > 10 && ty < 70) {
@@ -250,15 +495,22 @@ function handleMenuPointer(tx, ty) {
                 if (ty > startY && ty < startY + btnH) { soundEnabled = !soundEnabled; localStorage.setItem("neonSound", soundEnabled); playSound('up'); }
                 else if (ty > startY + gap && ty < startY + gap + btnH) { currentLang = currentLang === "it" ? "en" : "it"; localStorage.setItem("neonLang", currentLang); playSound('up'); }
                 else if (ty > startY + gap*2 && ty < startY + gap*2 + btnH) { leftHanded = !leftHanded; localStorage.setItem("neonHandedness", leftHanded); resizeCanvas(); playSound('up'); }
-                else if (ty > startY + gap*3 && ty < startY + gap*3 + btnH && returnToPause) { gameState = "MENU"; paused = false; returnToPause = false; playSound('up'); }
+                else if (ty > startY + gap*3 && ty < startY + gap*3 + btnH && returnToPause) {
+                    player.laserActive = false; player.laserTimer = 0;
+                    gameState = "MENU"; paused = false; returnToPause = false; playSound('up');
+                }
             }
         } else if (paused && !returnToPause) {
             let cx = canvas.width / 2;
-            let btnH = 42, gap = 55;
-            let startY = (canvas.height - (2 * gap)) / 2 + 20;
+            let btnH = 42, gap = 52;
+            let startY = (canvas.height - (3 * gap)) / 2 + 20;
             if (tx > cx - 120 && tx < cx + 120) {
-                if (ty > startY && ty < startY + btnH) { gameState = "SETTINGS"; returnToPause = true; playSound('up'); return true; }
-                if (ty > startY + gap && ty < startY + gap + btnH) { gameState = "MENU"; paused = false; updateHighScore(); playSound('up'); return true; }
+                if (ty > startY && ty < startY + btnH) { shopReturnState = "PLAY"; paused = false; gameState = "SHOP"; playSound('up'); return true; }
+                if (ty > startY + gap && ty < startY + gap + btnH) { gameState = "SETTINGS"; returnToPause = true; playSound('up'); return true; }
+                if (ty > startY + gap * 2 && ty < startY + gap * 2 + btnH) {
+                    player.laserActive = false; player.laserTimer = 0;
+                    gameState = "MENU"; paused = false; updateHighScore(); playSound('up'); return true;
+                }
             }
         }
         return true; 
@@ -268,12 +520,26 @@ function handleMenuPointer(tx, ty) {
         if (gameState === "MENU") {
             let btnX = canvas.width - 160, btnY = 20, btnW = 140, btnH = 35;
             if (tx >= btnX - 10 && tx <= btnX + btnW + 10 && ty >= btnY - 10 && ty <= btnY + btnH + 10) { gameState = "SETTINGS"; playSound('up'); return true; }
+
+            // Pulsante NEGOZIO in alto a sinistra nel Menu
+            let shopX = 20, shopY = 20;
+            if (tx >= shopX - 10 && tx <= shopX + btnW + 10 && ty >= shopY - 10 && ty <= shopY + btnH + 10) { shopReturnState = "MENU"; gameState = "SHOP"; playSound('up'); return true; }
+
             if(document.documentElement.requestFullscreen && ('ontouchstart' in window)) document.documentElement.requestFullscreen().catch(()=>{});
             tryLockLandscape();
             initGame(); gameState = "PLAY"; playSound('up'); return true; 
         }
         if (gameState === "GAMEOVER" || gameState === "VICTORY") { gameState = "MENU"; playSound('up'); return true; }
-        if (gameState === "LEVEL_CLEAR") { advanceLevel(); gameState = "PLAY"; playSound('up'); return true; }
+        if (gameState === "LEVEL_CLEAR") {
+            let cx = canvas.width / 2, shopBtnY = canvas.height / 2 + 50;
+            if (tx >= cx - 100 && tx <= cx + 100 && ty >= shopBtnY && ty <= shopBtnY + 40) {
+                shopReturnState = "LEVEL_CLEAR";
+                gameState = "SHOP";
+                playSound('up');
+                return true;
+            }
+            advanceLevel(); gameState = "PLAY"; playSound('up'); return true;
+        }
         return true;
     }
     return false;
@@ -296,6 +562,10 @@ function handleTouches(e) {
 
         if (e.type === "touchstart") {
             if (Math.hypot(tx - buttons.pause.x, ty - buttons.pause.y) < buttons.pause.r + 20) { paused = true; moveTouch.active = false; fireTouch.active = false; playSound('up'); return; }
+            if (isHitLaserButton(tx, ty)) {
+                activatePlayerLaser();
+                continue;
+            }
             let isMoveZone = leftHanded ? (tx > canvas.width / 2) : (tx < canvas.width / 2);
             if (isMoveZone) { 
                 if (!moveTouch.active) { moveTouch.active = true; moveTouch.id = touch.identifier; moveTouch.lastX = tx; moveTouch.lastY = ty; } 
@@ -305,10 +575,11 @@ function handleTouches(e) {
         } 
         else if (e.type === "touchmove") {
             if (moveTouch.active && touch.identifier === moveTouch.id) {
+                let speedMult = 1.6 + (upgrades.thruster * 0.08);
                 let dx = tx - moveTouch.lastX; 
                 let dy = ty - moveTouch.lastY;
-                player.targetX = Math.max(10, Math.min(canvas.width - player.w - 10, player.targetX + dx * 1.6));
-                player.targetY = Math.max(10, Math.min(canvas.height - player.h - 10, player.targetY + dy * 1.6));
+                player.targetX = Math.max(10, Math.min(canvas.width - player.w - 10, player.targetX + dx * speedMult));
+                player.targetY = Math.max(10, Math.min(canvas.height - player.h - 10, player.targetY + dy * speedMult));
                 moveTouch.lastX = tx; moveTouch.lastY = ty;
             }
         } 
@@ -331,6 +602,10 @@ canvas.addEventListener("mousedown", (e) => {
     if (gameState === "PLAY" && !paused) {
         if (Math.hypot(coords.x - buttons.pause.x, coords.y - buttons.pause.y) < buttons.pause.r + 20) {
             paused = true; mouseDown = false; fireTouch.active = false; playSound('up'); return;
+        }
+        if (isHitLaserButton(coords.x, coords.y)) {
+            activatePlayerLaser();
+            return;
         }
         mouseDown = true;
         fireTouch.active = true;
@@ -360,6 +635,10 @@ window.addEventListener("keydown", (e) => {
     if (e.code === "KeyP" || e.code === "Escape") {
         if (gameState === "PLAY") { paused = !paused; playSound('up'); }
         else if (gameState === "SETTINGS") { gameState = returnToPause ? "PLAY" : "MENU"; returnToPause = false; paused = (gameState === "PLAY"); playSound('up'); }
+        else if (gameState === "SHOP") { gameState = shopReturnState; paused = (gameState === "PLAY"); playSound('up'); }
+    }
+    if (e.code === "KeyE" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+        activatePlayerLaser();
     }
     if (e.code === "Space" || e.code === "Enter") {
         if (gameState === "MENU") { initGame(); gameState = "PLAY"; playSound('up'); }
@@ -370,13 +649,45 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
 
 function initGame() { 
-    player.hp = player.maxHp; player.lives = 3; player.weapon = 1; player.shieldTimer = 0; player.damageFlash = 0; score = 0; gameLevel = 1; paused = false; bossDefeatFlash = 0; moveTouch.active = false; fireTouch.active = false; initLevel(); 
+    player.maxHp = 100 + (upgrades.armor * 20);
+    player.hp = player.maxHp;
+    player.lives = 3 + (upgrades.heart || 0);
+    player.weapon = 1;
+    player.shieldTimer = 0;
+    player.damageFlash = 0;
+    player.laserCharge = 0;
+    player.laserActive = false;
+    player.laserTimer = 0;
+    score = 0;
+    gameLevel = 1;
+    paused = false;
+    bossDefeatFlash = 0;
+    moveTouch.active = false;
+    fireTouch.active = false;
+    initLevel(); 
 }
-function advanceLevel() { gameLevel++; player.hp = player.maxHp; initLevel(); }
+
+function advanceLevel() {
+    gameLevel++;
+    player.maxHp = 100 + (upgrades.armor * 20);
+    player.hp = player.maxHp;
+    initLevel();
+}
+
 function initLevel() {
     player.x = 140; player.targetX = 140; 
     player.y = canvas.height/2; player.targetY = canvas.height/2;
     player.tilt = 0; player.invulnTimer = 0;
+
+    // RESET COMPLETO DEL LASER E DEI COMANDI A INIZIO LIVELLO (NESSUNA CONTINUITÀ)
+    player.laserActive = false;
+    player.laserTimer = 0;
+    player.laserCharge = 0;
+    player.shootCooldown = 0;
+    moveTouch.active = false;
+    fireTouch.active = false;
+    mouseDown = false;
+
     bullets=[]; enemyBullets=[]; enemies=[]; particles=[]; drops=[]; popups=[]; playerTrails=[];
     combo=0; comboTimer=0; hitStop=0; enemySpawnTimer=0; itemSpawnTimer=0; bossActive=false; bossWarningTimer=0; boss=null;
     enemiesKilled = 0; bossDefeatFlash = 0; levelDropsSpawned = { GUN: 0, SHIELD: 0, HEART: 0 };
@@ -398,16 +709,35 @@ function playerDamage(amount) {
         player.lives--; player.hp = player.maxHp; player.weapon = Math.max(1, player.weapon - 1); 
         spawnExp(player.x + player.w/2, player.y + player.h/2, "#ff0055", 35);
         popup(player.x, player.y-40, currentLang === "it" ? "-1 VITA" : "-1 LIFE", "#ff0000");
-        if (player.lives <= 0) { gameState = "GAMEOVER"; updateHighScore(); }
+        if (player.lives <= 0) {
+            player.laserActive = false; player.laserTimer = 0;
+            gameState = "GAMEOVER"; updateHighScore();
+        }
     }
     return true;
+}
+
+function onBossDefeated() {
+    if (gameLevel === MAX_LEVEL && boss.phase === 1) {
+        boss.phase = 2; boss.maxHp = 350; boss.hp = boss.maxHp; boss.state = "MOVE"; boss.speedY = 4.5; screenShake = 30; enemyBullets = [];
+        spawnExp(boss.x + 40, boss.y + 40, "#fff", 60); popup(boss.x - 50, boss.y - 30, "PHASE 2!", "#f00");
+    } else {
+        spawnExp(boss.x+40, boss.y+40, "#ff0055", 85);
+        score += 1000 * gameLevel;
+        addGems(25 * gameLevel);
+        popup(boss.x, boss.y, currentLang === "it" ? "BOSS ELIMINATO" : "BOSS ELIMINATED", "#ff0");
+        boss = null; bossActive = false; bossDefeatFlash = 45;
+        // Ferma immediatamente il laser appena il boss esplode
+        player.laserActive = false;
+        player.laserTimer = 0;
+    }
 }
 
 function update(dt) {
     if (paused) return;
     gameTick += dt;
 
-    if (gameState === "PLAY" || gameState === "MENU" || gameState === "SETTINGS") {
+    if (gameState === "PLAY" || gameState === "MENU" || gameState === "SETTINGS" || gameState === "SHOP") {
         let bgSpeed = (gameState === "PLAY") ? globalSpeed : 0.4;
         stars.forEach(s => { s.x -= (s.l * 0.8) * bgSpeed * dt; if(s.x < -10) { s.x = canvas.width + 10; s.y = Math.random()*canvas.height; }});
         spaceDebris.forEach(d => { d.x -= (d.speed * 4) * bgSpeed * dt; if(d.x < -100) { d.x = canvas.width + 50; d.y = Math.random()*canvas.height; }});
@@ -416,7 +746,16 @@ function update(dt) {
     if (gameState !== "PLAY") return;
 
     if (hitStop > 0) { hitStop -= dt; return; } 
-    if (bossDefeatFlash > 0) { bossDefeatFlash -= dt; if(bossDefeatFlash <= 0) { gameState = gameLevel >= MAX_LEVEL ? "VICTORY" : "LEVEL_CLEAR"; updateHighScore(); } return; }
+    if (bossDefeatFlash > 0) {
+        player.laserActive = false;
+        player.laserTimer = 0;
+        bossDefeatFlash -= dt;
+        if(bossDefeatFlash <= 0) {
+            gameState = gameLevel >= MAX_LEVEL ? "VICTORY" : "LEVEL_CLEAR";
+            updateHighScore();
+        }
+        return;
+    }
 
     if (levelTitleTimer > 0) levelTitleTimer -= dt;
     if (tutorialTimer > 0) tutorialTimer -= dt;
@@ -431,7 +770,7 @@ function update(dt) {
     globalSpeed = 1.0 + ((gameLevel - 1) * 0.25) + (levelProgress * 0.4); 
     
     // Movimento da Tastiera
-    let kbSpeed = 7.5 * dt;
+    let kbSpeed = (7.5 + upgrades.thruster * 0.6) * dt;
     let kbMoving = false;
     if (keys["ArrowLeft"] || keys["KeyA"]) { player.targetX -= kbSpeed; kbMoving = true; }
     if (keys["ArrowRight"] || keys["KeyD"]) { player.targetX += kbSpeed; kbMoving = true; }
@@ -443,7 +782,7 @@ function update(dt) {
     }
 
     // --- LERP E BANKING DELLA NAVICELLA ---
-    let lerpSpeed = Math.min(1, 0.3 * dt);
+    let lerpSpeed = Math.min(1, (0.3 + upgrades.thruster * 0.02) * dt);
     let dy = player.targetY - player.y;
     player.x += (player.targetX - player.x) * lerpSpeed;
     player.y += dy * lerpSpeed;
@@ -455,15 +794,59 @@ function update(dt) {
     if (isMoving && Math.floor(gameTick) % 3 === 0) { playerTrails.push({ x: player.x, y: player.y, a: 0.5, tilt: player.tilt }); }
     for(let i = playerTrails.length - 1; i >= 0; i--) { playerTrails[i].a -= 0.06 * dt; if (playerTrails[i].a <= 0) playerTrails.splice(i, 1); }
 
+    // --- SUPER LASER DEL GIOCATORE ---
+    if (player.laserActive) {
+        player.laserTimer -= dt;
+        screenShake = Math.max(screenShake, 2.5);
+        let beamTop = player.y + player.h / 2 - 20;
+        let beamBottom = player.y + player.h / 2 + 20;
+        let beamDmg = (0.38 + upgrades.laser * 0.08 + upgrades.plasma * 0.05) * dt;
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            if (e.x + e.w > player.x + player.w && e.y + e.h > beamTop && e.y < beamBottom) {
+                e.hp -= beamDmg;
+                e.flash = 2;
+                if (Math.random() > 0.5) particles.push({ x: e.x, y: e.y + e.h/2, vx: (Math.random()-0.5)*6, vy: (Math.random()-0.5)*6, r: 2, c: "#00ffff", a: 1, d: 0.08 });
+                if (e.hp <= 0) {
+                    enemiesKilled++; combo++; comboTimer = 180;
+                    let mult = 1 + Math.floor(combo/5);
+                    let pts = (e.type==="HEAVY"?80:(e.type==="KAMI"?50:(e.type==="FLY"?40:30))) * mult;
+                    spawnExp(e.x+e.w/2, e.y+e.h/2, e.c, e.type==="HEAVY"?25:12);
+                    popup(e.x, e.y, `+${pts} PTS`, mult>1?"#ff0":"#0ff");
+                    score += pts;
+                    addGems(e.type === "HEAVY" ? 3 : 1);
+                    enemies.splice(i, 1);
+                }
+            }
+        }
+
+        if (boss !== null && boss.x + boss.w > player.x + player.w && boss.y + boss.h > beamTop && boss.y < beamBottom) {
+            boss.hp -= beamDmg * 0.85;
+            boss.flash = 2;
+            if (Math.random() > 0.4) particles.push({ x: boss.x, y: player.y + player.h/2, vx: -4, vy: (Math.random()-0.5)*6, r: 2.5, c: "#00ffff", a: 1, d: 0.08 });
+            if (boss.hp <= 0) {
+                onBossDefeated();
+                return;
+            }
+        }
+
+        if (player.laserTimer <= 0) {
+            player.laserActive = false;
+            player.laserTimer = 0;
+        }
+    }
+
     let isFiring = fireTouch.active || keys["Space"] || keys["KeyZ"];
-    if (isFiring && player.shootCooldown <= 0) {
+    if (isFiring && player.shootCooldown <= 0 && !player.laserActive) {
         playSound('shoot'); 
         player.muzzleFlash = 3;
         player.shootCooldown = player.weapon === 3 ? 6 : (player.weapon === 2 ? 9 : 14);
         let py = player.y + 12;
-        if(player.weapon === 1) { bullets.push({x:player.x+player.w, y:py, vx:14, vy:0, w:16, h:4, c:"#ff0055", type: 1}); }
-        else if(player.weapon === 2) { bullets.push({x:player.x+32, y:player.y-2, vx:15, vy:0, w:20, h:5, c:"#00ffff", type: 2}); bullets.push({x:player.x+32, y:player.y+player.h-2, vx:15, vy:0, w:20, h:5, c:"#00ffff", type: 2}); }
-        else { bullets.push({x:player.x+32, y:py, vx:16, vy:-2.5, w:24, h:8, c:"#00ff66", type: 3}); bullets.push({x:player.x+32, y:py, vx:18, vy:0, w:26, h:10, c:"#00ff66", type: 3}); bullets.push({x:player.x+32, y:py, vx:16, vy:2.5, w:24, h:8, c:"#00ff66", type: 3}); }
+        let bDmg = 1 + (upgrades.plasma * 0.25);
+        if(player.weapon === 1) { bullets.push({x:player.x+player.w, y:py, vx:14, vy:0, w:16, h:4, c:"#ff0055", type: 1, dmg: bDmg}); }
+        else if(player.weapon === 2) { bullets.push({x:player.x+32, y:player.y-2, vx:15, vy:0, w:20, h:5, c:"#00ffff", type: 2, dmg: bDmg}); bullets.push({x:player.x+32, y:player.y+player.h-2, vx:15, vy:0, w:20, h:5, c:"#00ffff", type: 2, dmg: bDmg}); }
+        else { bullets.push({x:player.x+32, y:py, vx:16, vy:-2.5, w:24, h:8, c:"#00ff66", type: 3, dmg: bDmg}); bullets.push({x:player.x+32, y:py, vx:18, vy:0, w:26, h:10, c:"#00ff66", type: 3, dmg: bDmg}); bullets.push({x:player.x+32, y:py, vx:16, vy:2.5, w:24, h:8, c:"#00ff66", type: 3, dmg: bDmg}); }
     }
 
     for (let i = bullets.length - 1; i >= 0; i--) { let b = bullets[i]; b.x += b.vx * dt; b.y += b.vy * dt; if (b.x > canvas.width) bullets.splice(i, 1); }
@@ -521,16 +904,14 @@ function update(dt) {
         for (let j = bullets.length - 1; j >= 0; j--) { 
             let bl = bullets[j]; if(!bl) continue; 
             if (isColliding(bl, boss)) { 
-                bullets.splice(j, 1); boss.hp--; boss.flash = 4; hitStop = 1;
+                bullets.splice(j, 1); boss.hp -= (bl.dmg || 1); boss.flash = 4; hitStop = 1;
+                if (!player.laserActive) {
+                    player.laserCharge = Math.min(100, player.laserCharge + 1.2 + upgrades.laser * 0.25);
+                }
                 particles.push({ x:bl.x, y:bl.y, vx:(Math.random()-0.5)*4, vy:(Math.random()-0.5)*4, r:2, c:"#fff", a:1, d:0.1}); 
                 if (boss.hp <= 0) { 
-                    if (gameLevel === MAX_LEVEL && boss.phase === 1) {
-                        boss.phase = 2; boss.maxHp = 350; boss.hp = boss.maxHp; boss.state = "MOVE"; boss.speedY = 4.5; screenShake = 30; enemyBullets = []; spawnExp(boss.x + 40, boss.y + 40, "#fff", 60); popup(boss.x - 50, boss.y - 30, "PHASE 2!", "#f00"); break; 
-                    } else {
-                        spawnExp(boss.x+40, boss.y+40, "#ff0055", 85); score += 1000 * gameLevel; 
-                        popup(boss.x, boss.y, currentLang === "it" ? "BOSS ELIMINATO" : "BOSS ELIMINATED", "#ff0"); 
-                        boss = null; bossActive = false; bossDefeatFlash = 45; break; 
-                    }
+                    onBossDefeated();
+                    break;
                 } 
             } 
         }
@@ -551,7 +932,7 @@ function update(dt) {
             let t = enemySpawner.getNext();
             let h = t==="HEAVY"?48:(t==="SHOOT"?40:(t==="KAMI"?42:24));
             let w = t==="HEAVY"?42:(t==="SHOOT"?32:(t==="KAMI"?42:34));
-            let y = Math.max(50, Math.random() * (canvas.height - h - 50)); 
+            let y = Math.max(55, Math.random() * (canvas.height - h - 75)); 
             enemies.push({ x: canvas.width+40, y: y, w: w, h: h, type: t, hp: t==="HEAVY"? 4+(gameLevel*2) : 1+Math.floor(gameLevel/3), speed: (t==="HEAVY"?1.5:(t==="FLY"?2.5:(t==="KAMI"?4.2:2.0))) * globalSpeed, tmr: 0, c: t==="HEAVY"?"#ff5500":(t==="SHOOT"?"#bb00ff":(t==="KAMI"?"#ff0033":"#ffff00")), wOf: Math.random()*6, flash: 0 });
         }
     }
@@ -565,7 +946,7 @@ function update(dt) {
             e.x -= e.speed * dt; 
             let waveAmplitude = isHighLevel ? 6 : 3; 
             e.y += Math.sin(gameTick/10 + e.wOf) * waveAmplitude * dt; 
-            if (e.y < 45) e.y = 45; 
+            if (e.y < 50) e.y = 50; 
             if (Math.abs(e.x - player.x) < 100 && e.y < player.y) { e.y += 3.5 * dt; if(e.y > canvas.height - e.h) e.y = canvas.height - e.h; } 
         }
         else if (e.type === "SHOOT") { 
@@ -593,7 +974,7 @@ function update(dt) {
         for (let j = bullets.length - 1; j >= 0; j--) { 
             let bl = bullets[j]; if(!bl) continue;
             if (isColliding(bl, e)) { 
-                bullets.splice(j, 1); e.hp--; e.flash = 4; hitStop = 2; 
+                bullets.splice(j, 1); e.hp -= (bl.dmg || 1); e.flash = 4; hitStop = 2; 
                 particles.push({x:bl.x, y:bl.y, vx:(Math.random()-0.5)*2, vy:(Math.random()-0.5)*2, r:2, c:"#fff", a:1, d:0.1}); 
                 if (e.hp <= 0) { 
                     enemiesKilled++; combo++; comboTimer = 180; hitStop = 4; let mult = 1 + Math.floor(combo/5);
@@ -601,7 +982,12 @@ function update(dt) {
                     spawnExp(e.x+e.w/2, e.y+e.h/2, e.c, e.type==="HEAVY"?25:12); 
                     popup(e.x, e.y, `+${pts} PTS`, mult>1?"#ff0":"#0ff");
                     if (e.type === "HEAVY") { popup(e.x, e.y-25, "EMP BLAST!", "#0ff"); for(let k = enemyBullets.length - 1; k >= 0; k--) { let eb = enemyBullets[k]; if (Math.hypot(eb.x - e.x, eb.y - e.y) < 250) { enemyBullets.splice(k, 1); spawnExp(eb.x, eb.y, "#f50", 3); } } }
-                    score += pts; enemies.splice(i, 1); dead = true; break; 
+                    score += pts;
+                    addGems(e.type === "HEAVY" ? 3 : 1);
+                    if (!player.laserActive) {
+                        player.laserCharge = Math.min(100, player.laserCharge + 8 + upgrades.laser * 2);
+                    }
+                    enemies.splice(i, 1); dead = true; break; 
                 } 
             } 
         }
@@ -622,7 +1008,7 @@ function update(dt) {
         
         if (pool.length > 0) {
             itemSpawnTimer = 0; let chosenType = pool[Math.floor(Math.random() * pool.length)]; levelDropsSpawned[chosenType]++; 
-            let dy = Math.random() * (canvas.height - 60) + 30;
+            let dy = Math.random() * (canvas.height - 120) + 50;
             drops.push({ type: chosenType, x: canvas.width + 50, y: dy, w: chosenType === "GUN" ? 26 : 24, h: chosenType === "GUN" ? 26 : 24, speed: 2 });
         }
     }
@@ -638,7 +1024,7 @@ function update(dt) {
                 else if (player.weapon === 2 && gameLevel >= 4) { player.weapon = 3; screenShake = 15; spawnExp(d.x, d.y, "#00ff66", 50); popup(player.x, player.y-35, "TRIPLO COLPO!", "#00ff66"); } 
                 else { score += 500; spawnExp(d.x, d.y, "#fff", 15); popup(player.x, player.y-35, "+500 PTS (MAX)", "#fff"); }
             }
-            else if(d.type === "SHIELD") { player.shieldTimer = 360; spawnExp(d.x, d.y, "#05f", 30); popup(player.x, player.y-35, currentLang === "it" ? "SCUDO ATTIVO!" : "SHIELD!", "#05f"); }
+            else if(d.type === "SHIELD") { player.shieldTimer = 360 + (upgrades.shield * 60); spawnExp(d.x, d.y, "#05f", 30); popup(player.x, player.y-35, currentLang === "it" ? "SCUDO ATTIVO!" : "SHIELD!", "#05f"); }
             else { player.lives = Math.min(5, player.lives+1); spawnExp(d.x, d.y, "#f05", 20); popup(player.x, player.y-20, currentLang === "it" ? "+1 VITA" : "+1 LIFE", "#f05"); }
             continue; 
         } 
@@ -671,6 +1057,22 @@ function draw() {
     spaceDebris.forEach(d => { ctx.fillStyle = d.c; ctx.fillRect(d.x, d.y, d.w, d.h); });
 
     if (gameState === "PLAY") {
+        // Raggio Super Laser del giocatore
+        if (player.laserActive) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            let ly = player.y + player.h / 2;
+            let lx = player.x + player.w;
+            let lw = canvas.width - lx;
+            ctx.fillStyle = "rgba(0, 255, 255, 0.28)";
+            ctx.fillRect(lx, ly - 20, lw, 40);
+            ctx.fillStyle = "rgba(255, 0, 255, 0.45)";
+            ctx.fillRect(lx, ly - 10, lw, 20);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(lx, ly - 4, lw, 8);
+            ctx.restore();
+        }
+
         playerTrails.forEach(tr => { 
             ctx.save(); ctx.globalAlpha = tr.a; ctx.fillStyle = player.color;
             ctx.translate(tr.x + player.w/2, tr.y + player.h/2);
@@ -782,7 +1184,7 @@ function draw() {
             
             if (boss.state === "CHARGE") { ctx.strokeStyle="rgba(255,100,0,0.5)"; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(boss.x, boss.y+boss.h/2); ctx.lineTo(0, boss.y+boss.h/2); ctx.stroke(); ctx.fillStyle="#f50"; ctx.font="900 14px 'Montserrat', sans-serif"; ctx.fillText("DANGER", boss.x-60, boss.y+boss.h/2-10); } else if (boss.state === "FIRE") { ctx.save(); ctx.globalCompositeOperation="lighter"; ctx.fillStyle="rgba(255,0,85,0.8)"; ctx.fillRect(0, boss.y+boss.h/2-16, boss.x, 32); ctx.fillStyle="#fff"; ctx.fillRect(0, boss.y+boss.h/2-6, boss.x, 12); ctx.restore(); }
             
-            let bw = canvas.width*0.4, bx = canvas.width*0.3; ctx.fillStyle="#111"; ctx.fillRect(bx, 30, bw, 14); ctx.strokeStyle = boss.phase === 2 ? "#f00" : "#b0f"; ctx.strokeRect(bx, 30, bw, 14); ctx.fillStyle = boss.phase === 2 ? "#f00" : "#f05"; ctx.fillRect(bx+2, 32, (bw-4)*(boss.hp/boss.maxHp), 10); ctx.textAlign="center"; ctx.fillStyle="#fff"; ctx.font="bold 12px 'Montserrat', sans-serif"; ctx.fillText(`BOSS ${t("levelHUD")} ${gameLevel} ${boss.phase === 2 ? "[PHASE 2]" : ""}`, canvas.width/2, 22); ctx.textAlign="left";
+            let bw = canvas.width*0.32, bx = canvas.width/2 - bw/2; ctx.fillStyle="#111"; ctx.fillRect(bx, 30, bw, 14); ctx.strokeStyle = boss.phase === 2 ? "#f00" : "#b0f"; ctx.strokeRect(bx, 30, bw, 14); ctx.fillStyle = boss.phase === 2 ? "#f00" : "#f05"; ctx.fillRect(bx+2, 32, (bw-4)*(boss.hp/boss.maxHp), 10); ctx.textAlign="center"; ctx.fillStyle="#fff"; ctx.font="bold 12px 'Montserrat', sans-serif"; ctx.fillText(`BOSS ${t("levelHUD")} ${gameLevel} ${boss.phase === 2 ? "[PHASE 2]" : ""}`, canvas.width/2, 22); ctx.textAlign="left";
         }
 
         particles.forEach(p => { ctx.globalAlpha=p.a; drawFastNeon(p.x, p.y, p.r, p.r, p.c); }); ctx.globalAlpha=1;
@@ -790,9 +1192,16 @@ function draw() {
 
         let lvlCol = getLevelColor();
         ctx.fillStyle = "#fff"; ctx.font = "bold 16px 'Montserrat', sans-serif"; ctx.fillText(`${t("score")} ${score}`, 20, 30);
-        ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.font = "bold 13px 'Montserrat', sans-serif"; ctx.fillText(`${t("highScoreHUD")} ${highScore}`, 20, 48);
+        ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.font = "bold 13px 'Montserrat', sans-serif"; ctx.fillText(`${t("highScoreHUD")} ${highScore} | 💎 ${gems}`, 20, 48);
+
+        // Barra carica secondaria sotto RECORD
+        ctx.fillStyle = "rgba(255,255,255,0.15)";
+        ctx.fillRect(20, 56, 125, 5);
+        let statusRatio = player.laserActive ? (player.laserTimer / player.laserMaxTimer) : (player.laserCharge / 100);
+        ctx.fillStyle = player.laserActive ? "#ff00ff" : (player.laserCharge >= 100 ? "#00ff66" : "#00ffff");
+        ctx.fillRect(20, 56, 125 * Math.max(0, Math.min(1, statusRatio)), 5);
         
-        if (combo > 1) { ctx.fillStyle = "#ff0"; ctx.font = "bold 14px 'Montserrat', sans-serif"; ctx.fillText(`COMBO x${1+Math.floor(combo/5)}!`, 20, 70); ctx.fillRect(20, 75, 100*(comboTimer/180), 4); }
+        if (combo > 1) { ctx.fillStyle = "#ff0"; ctx.font = "bold 14px 'Montserrat', sans-serif"; ctx.fillText(`COMBO x${1+Math.floor(combo/5)}!`, 20, 76); ctx.fillRect(20, 81, 100*(comboTimer/180), 4); }
         
         if (levelTitleTimer > 0) {
             ctx.save(); ctx.textAlign = "center"; ctx.globalAlpha = Math.min(1, levelTitleTimer / 30); 
@@ -832,13 +1241,57 @@ function draw() {
             ctx.textAlign="left"; 
         }
 
-        for(let v = 0; v < player.lives; v++) { let cx = canvas.width - 30 - (v * 24), cy = 80; ctx.fillStyle = "#f05"; ctx.beginPath(); ctx.moveTo(cx, cy+4); ctx.bezierCurveTo(cx, cy-4, cx-12, cy-4, cx-12, cy+5); ctx.bezierCurveTo(cx-12, cy+12, cx, cy+18, cx, cy+22); ctx.bezierCurveTo(cx, cy+18, cx+12, cy+12, cx+12, cy+5); ctx.bezierCurveTo(cx+12, cy-4, cx, cy-4, cx, cy+4); ctx.fill(); }
-        ctx.fillStyle = "rgba(255,255,255,0.2)"; ctx.fillRect(canvas.width - 170, 110, 140, 6); ctx.fillStyle = player.hp > 30 ? "#0f6" : "#f05"; ctx.fillRect(canvas.width - 170, 110, (player.hp/100)*140, 6);
-
+        // --- VITE E BARRA VITA SPOSTATI IN ALTO A SINISTRA DEL PULSANTE PAUSA ---
         let pb = buttons.pause;
+        let rightAnchor = pb.x - pb.r - 16;
+        let hpBarW = 140;
+        let hpBarX = rightAnchor - hpBarW;
+
+        for(let v = 0; v < player.lives; v++) {
+            let cx = rightAnchor - 12 - (v * 24), cy = 18;
+            ctx.fillStyle = "#f05";
+            ctx.beginPath();
+            ctx.moveTo(cx, cy+4);
+            ctx.bezierCurveTo(cx, cy-4, cx-12, cy-4, cx-12, cy+5);
+            ctx.bezierCurveTo(cx-12, cy+12, cx, cy+18, cx, cy+22);
+            ctx.bezierCurveTo(cx, cy+18, cx+12, cy+12, cx+12, cy+5);
+            ctx.bezierCurveTo(cx+12, cy-4, cx, cy-4, cx, cy+4);
+            ctx.fill();
+        }
+        ctx.fillStyle = "rgba(255,255,255,0.2)";
+        ctx.fillRect(hpBarX, 46, hpBarW, 6);
+        ctx.fillStyle = player.hp > (player.maxHp * 0.3) ? "#0f6" : "#f05";
+        ctx.fillRect(hpBarX, 46, Math.max(0, (player.hp / player.maxHp) * hpBarW), 6);
+
         ctx.beginPath(); ctx.arc(pb.x, pb.y, pb.r, 0, Math.PI*2); ctx.fillStyle = "rgba(10,10,25,0.6)"; ctx.fill();
         ctx.strokeStyle = paused ? "#fff" : "#00ffff"; ctx.lineWidth = 2; ctx.stroke();
         ctx.fillStyle = "#fff"; ctx.font = "bold 14px 'Montserrat', sans-serif"; ctx.textAlign = "center"; ctx.fillText(pb.label, pb.x, pb.y + 5);
+
+        // --- PULSANTE LASER IN PIXEL ART IN BASSO AL CENTRO ---
+        let lb = buttons.laser;
+        lb.x = Math.floor((canvas.width - lb.w) / 2);
+        lb.y = canvas.height - lb.h - 14;
+        let isLaserReady = player.laserCharge >= 100;
+
+        ctx.fillStyle = "rgba(5, 14, 28, 0.88)";
+        ctx.fillRect(lb.x, lb.y, lb.w, lb.h);
+
+        let fillPct = player.laserActive ? (player.laserTimer / player.laserMaxTimer) : (player.laserCharge / 100);
+        let fillH = Math.floor((lb.h - 4) * Math.max(0, Math.min(1, fillPct)));
+        ctx.fillStyle = player.laserActive ? "rgba(255, 0, 255, 0.38)" : (isLaserReady ? "rgba(0, 255, 102, 0.35)" : "rgba(0, 255, 255, 0.18)");
+        ctx.fillRect(lb.x + 2, lb.y + lb.h - 2 - fillH, lb.w - 4, fillH);
+
+        ctx.strokeStyle = player.laserActive ? "#ff00ff" : (isLaserReady ? "#00ff66" : "#00ffff");
+        ctx.lineWidth = 2;
+        ctx.strokeRect(lb.x, lb.y, lb.w, lb.h);
+
+        drawPixelArt(SHOP_PIXEL_ART.laser, lb.x + 10, lb.y + 5, 3);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = isLaserReady ? "#00ff66" : "#ffffff";
+        ctx.font = "bold 10px 'Montserrat', sans-serif";
+        ctx.fillText(player.laserActive ? "LASER" : `${Math.floor(player.laserCharge)}%`, lb.x + lb.w / 2, lb.y + lb.h - 4);
+        ctx.textAlign = "left";
 
         if (player.damageFlash > 0) { ctx.fillStyle = `rgba(255, 0, 85, ${player.damageFlash * 0.035})`; ctx.fillRect(0,0,canvas.width,canvas.height); }
         if (bossDefeatFlash > 0) { ctx.fillStyle = `rgba(255, 255, 255, ${bossDefeatFlash / 45})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
@@ -849,20 +1302,26 @@ function draw() {
             ctx.textAlign = "center"; ctx.fillStyle = "#00ffff"; ctx.font = "900 32px 'Montserrat', sans-serif";  
             
             let cx = canvas.width / 2;
-            let btnH = 42, gap = 55;
-            let startY = (canvas.height - (2 * gap)) / 2 + 20;
+            let btnH = 42, gap = 52;
+            let startY = (canvas.height - (3 * gap)) / 2 + 20;
             
             ctx.fillText(t("paused"), cx, startY - 30); 
-            
-            ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 2; ctx.strokeRect(cx - 120, startY, 240, btnH); 
-            ctx.fillStyle = "rgba(0, 255, 255, 0.1)"; ctx.fillRect(cx - 120, startY, 240, btnH); 
-            ctx.fillStyle = "#fff"; ctx.font = "bold 16px 'Montserrat', sans-serif"; 
-            ctx.fillText(t("settings"), cx, startY + 26);
 
-            ctx.strokeStyle = "#ff0055"; ctx.strokeRect(cx - 120, startY + gap, 240, btnH); 
-            ctx.fillStyle = "rgba(255, 0, 85, 0.1)"; ctx.fillRect(cx - 120, startY + gap, 240, btnH); 
+            // Pulsante NEGOZIO
+            ctx.strokeStyle = "#00ff66"; ctx.lineWidth = 2; ctx.strokeRect(cx - 120, startY, 240, btnH); 
+            ctx.fillStyle = "rgba(0, 255, 102, 0.12)"; ctx.fillRect(cx - 120, startY, 240, btnH); 
+            ctx.fillStyle = "#fff"; ctx.font = "bold 16px 'Montserrat', sans-serif"; 
+            ctx.fillText(t("shop"), cx, startY + 26);
+            
+            ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 2; ctx.strokeRect(cx - 120, startY + gap, 240, btnH); 
+            ctx.fillStyle = "rgba(0, 255, 255, 0.1)"; ctx.fillRect(cx - 120, startY + gap, 240, btnH); 
             ctx.fillStyle = "#fff"; 
-            ctx.fillText(t("mainMenu"), cx, startY + gap + 26);
+            ctx.fillText(t("settings"), cx, startY + gap + 26);
+
+            ctx.strokeStyle = "#ff0055"; ctx.strokeRect(cx - 120, startY + gap * 2, 240, btnH); 
+            ctx.fillStyle = "rgba(255, 0, 85, 0.1)"; ctx.fillRect(cx - 120, startY + gap * 2, 240, btnH); 
+            ctx.fillStyle = "#fff"; 
+            ctx.fillText(t("mainMenu"), cx, startY + gap * 2 + 26);
             
             ctx.translate(canvas.width - 40, 40); ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI * 2); 
             ctx.fillStyle = "rgba(255, 0, 85, 0.25)"; ctx.fill(); ctx.strokeStyle = "#ff0055"; ctx.lineWidth = 3; ctx.stroke(); 
@@ -890,19 +1349,112 @@ function draw() {
         
         ctx.globalCompositeOperation = "source-over"; 
         let recY = canvas.height * 0.6;
-        ctx.fillStyle = "rgba(255, 255, 0, 0.08)"; ctx.fillRect(canvas.width / 2 - 130, recY - 18, 260, 26);
-        ctx.strokeStyle = "#ffff00"; ctx.lineWidth = 1; ctx.strokeRect(canvas.width / 2 - 130, recY - 18, 260, 26);
-        ctx.fillStyle = "#ffff00"; ctx.font = "bold 13px 'Montserrat', sans-serif"; ctx.fillText(`${t("record")}${highScore} PTS`, canvas.width / 2, recY + 1);
+        ctx.fillStyle = "rgba(255, 255, 0, 0.08)"; ctx.fillRect(canvas.width / 2 - 150, recY - 18, 300, 26);
+        ctx.strokeStyle = "#ffff00"; ctx.lineWidth = 1; ctx.strokeRect(canvas.width / 2 - 150, recY - 18, 300, 26);
+        ctx.fillStyle = "#ffff00"; ctx.font = "bold 13px 'Montserrat', sans-serif"; ctx.fillText(`${t("record")}${highScore} PTS  |  💎 ${gems}`, canvas.width / 2, recY + 1);
 
         let promptY = recY + 60;
         ctx.globalAlpha = 0.3 + (Math.sin(Date.now() / 300) + 1) / 2 * 0.7; ctx.fillStyle = "#ffffff"; ctx.font = "bold 16px 'Montserrat', sans-serif"; ctx.fillText(t("startPrompt"), canvas.width / 2, promptY);
         ctx.globalAlpha = 1.0; 
+
+        // Pulsante NEGOZIO in alto a sinistra
+        ctx.strokeStyle = "#00ff66"; ctx.lineWidth = 2; ctx.strokeRect(20, 20, 140, 35);
+        ctx.fillStyle = "rgba(0, 255, 102, 0.12)"; ctx.fillRect(20, 20, 140, 35);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 12px 'Montserrat', sans-serif"; ctx.fillText(t("shop"), 90, 42);
         
         ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 2; ctx.strokeRect(canvas.width - 160, 20, 140, 35);
         ctx.fillStyle = "rgba(0, 255, 255, 0.1)"; ctx.fillRect(canvas.width - 160, 20, 140, 35);
         ctx.fillStyle = "#fff"; ctx.font = "bold 12px 'Montserrat', sans-serif"; ctx.fillText(t("settings"), canvas.width - 90, 42);
         
         ctx.restore(); ctx.textAlign = "left"; 
+    }
+    else if (gameState === "SHOP") {
+        ctx.save();
+        ctx.fillStyle = "rgba(2, 4, 10, 0.96)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#00ffff";
+        ctx.font = "900 22px 'Montserrat', sans-serif";
+        ctx.fillText(t("shopTitle"), 20, 38);
+
+        ctx.fillStyle = "#ffff00";
+        ctx.font = "bold 15px 'Montserrat', sans-serif";
+        ctx.fillText(`💎 ${gems}`, 20, 56);
+
+        ctx.save();
+        ctx.translate(canvas.width - 40, 36);
+        ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 0, 85, 0.25)"; ctx.fill();
+        ctx.strokeStyle = "#ff0055"; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fff"; ctx.font = "900 20px 'Montserrat', sans-serif"; ctx.fillText("X", 0, 7);
+        ctx.restore();
+
+        const cols = 3, rows = 2;
+        const padX = 20, gapX = 14, gapY = 12, topY = 66;
+        const availW = canvas.width - padX * 2;
+        const availH = canvas.height - topY - 16;
+        const cardW = Math.floor((availW - gapX * (cols - 1)) / cols);
+        const cardH = Math.min(135, Math.floor((availH - gapY * (rows - 1)) / rows));
+
+        SHOP_PRODUCTS.forEach((item, idx) => {
+            const c = idx % cols;
+            const r = Math.floor(idx / cols);
+            const cx = padX + c * (cardW + gapX);
+            const cy = topY + r * (cardH + gapY);
+
+            const lvl = upgrades[item.id] || 0;
+            const isMax = lvl >= item.max;
+            const cost = getProductCost(item);
+            const canBuy = !isMax && gems >= cost;
+
+            ctx.fillStyle = "rgba(0, 24, 42, 0.88)";
+            ctx.fillRect(cx, cy, cardW, cardH);
+            ctx.strokeStyle = isMax ? "#00ff66" : (canBuy ? "#00ffff" : "rgba(255,255,255,0.2)");
+            ctx.lineWidth = 2;
+            ctx.strokeRect(cx, cy, cardW, cardH);
+
+            // Riquadro Icona in Pixel Art
+            const iconBox = Math.min(46, cardH - 36);
+            const ix = cx + 8, iy = cy + 8;
+            ctx.fillStyle = "#02060d";
+            ctx.fillRect(ix, iy, iconBox, iconBox);
+            ctx.strokeStyle = "rgba(0, 255, 255, 0.4)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(ix, iy, iconBox, iconBox);
+
+            const pScale = iconBox >= 44 ? 3 : 2.5;
+            const pOffset = Math.floor((iconBox - 12 * pScale) / 2);
+            drawPixelArt(SHOP_PIXEL_ART[item.id], ix + pOffset, iy + pOffset, pScale);
+
+            const tx = ix + iconBox + 8;
+            ctx.textAlign = "left";
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 11px 'Montserrat', sans-serif";
+            ctx.fillText(currentLang === "it" ? item.name_it : item.name_en, tx, cy + 20);
+
+            ctx.fillStyle = "#99bbcc";
+            ctx.font = "10px 'Montserrat', sans-serif";
+            ctx.fillText(currentLang === "it" ? item.desc_it : item.desc_en, tx, cy + 35);
+
+            ctx.fillStyle = "#00ffff";
+            ctx.font = "bold 10px 'Montserrat', sans-serif";
+            ctx.fillText(`LV. ${lvl}/${item.max}`, tx, cy + 50);
+
+            const btnH = 22;
+            const btnY = cy + cardH - btnH - 6;
+            ctx.fillStyle = isMax ? "rgba(0, 255, 102, 0.2)" : (canBuy ? "rgba(0, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.06)");
+            ctx.fillRect(cx + 8, btnY, cardW - 16, btnH);
+
+            ctx.textAlign = "center";
+            ctx.fillStyle = isMax ? "#00ff66" : (canBuy ? "#ffffff" : "#778899");
+            ctx.font = "bold 11px 'Montserrat', sans-serif";
+            ctx.fillText(isMax ? t("maxed") : `${t("buy")} 💎 ${cost}`, cx + cardW / 2, btnY + 15);
+        });
+
+        ctx.restore();
+        ctx.textAlign = "left";
     }
     else if (gameState === "SETTINGS") {
         ctx.save(); ctx.fillStyle = "rgba(2, 2, 5, 0.95)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -940,7 +1492,22 @@ function draw() {
         
         ctx.restore();
     }
-    else if (gameState === "LEVEL_CLEAR") { ctx.textAlign="center"; ctx.fillStyle="#0f6"; ctx.font="900 35px 'Montserrat', sans-serif"; ctx.fillText(t("levelClear"), canvas.width/2, canvas.height/2-20); ctx.fillStyle="#fff"; ctx.font="bold 16px 'Montserrat', sans-serif"; ctx.fillText(`${t("levelClearSub")}${gameLevel+1}`, canvas.width/2, canvas.height/2+30); ctx.textAlign="left"; }
+    else if (gameState === "LEVEL_CLEAR") {
+        ctx.textAlign="center";
+        ctx.fillStyle="#0f6"; ctx.font="900 35px 'Montserrat', sans-serif";
+        ctx.fillText(t("levelClear"), canvas.width/2, canvas.height/2 - 35);
+        ctx.fillStyle="#fff"; ctx.font="bold 16px 'Montserrat', sans-serif";
+        ctx.fillText(`${t("levelClearSub")}${gameLevel+1}`, canvas.width/2, canvas.height/2 + 10);
+
+        let cx = canvas.width / 2, shopBtnY = canvas.height / 2 + 50;
+        ctx.strokeStyle = "#00ff66"; ctx.lineWidth = 2;
+        ctx.strokeRect(cx - 100, shopBtnY, 200, 40);
+        ctx.fillStyle = "rgba(0, 255, 102, 0.12)";
+        ctx.fillRect(cx - 100, shopBtnY, 200, 40);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 14px 'Montserrat', sans-serif";
+        ctx.fillText(`${t("shop")} (💎 ${gems})`, cx, shopBtnY + 25);
+        ctx.textAlign="left";
+    }
     else if (gameState === "GAMEOVER") { ctx.textAlign="center"; ctx.fillStyle="#f05"; ctx.font="900 45px 'Montserrat', sans-serif"; ctx.fillText(t("gameOver"), canvas.width/2, canvas.height/2-20); ctx.fillStyle="#fff"; ctx.font="bold 18px 'Montserrat', sans-serif"; ctx.fillText(t("gameOverSub").replace("{score}", score), canvas.width/2, canvas.height/2+30); ctx.textAlign="left"; }
     else if (gameState === "VICTORY") { 
         ctx.textAlign="center"; ctx.fillStyle="#ff0"; ctx.font="900 45px 'Montserrat', sans-serif"; ctx.fillText(t("victory"), canvas.width/2, canvas.height/2-50); 
