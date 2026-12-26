@@ -8,7 +8,7 @@
 
 ## ✨ Funzionalità Principali
 
-- 📱 **Mobile-First Design**: Controlli touch reattivi e layout a schermo intero ottimizzato per viewport verticali.
+- 📱 **Mobile-First Design**: Controlli touch reattivi e layout a schermo intero ottimizzato per il gioco in orizzontale (landscape).
 - 👾 **Boss Battle Multi-Fase**: Scontri dinamici con boss che evolvono i propri pattern di attacco durante il combattimento.
 - 🎨 **Grafica Vettoriale & Audio Procedurale**: Effetti visivi neon e comparto sonoro generato in tempo reale senza asset esterni.
 - 🚀 **Single-File Architecture**: Tutto il codice risiede in un unico file autonomo.
@@ -28,7 +28,7 @@ Puoi giocare direttamente dal browser, sia da smartphone che da PC, senza alcuna
 ### Esecuzione in Locale
 1. Clona il repository:
 ```bash
-git clone [https://github.com/davide-raimondi/neon-impact.git](https://github.com/davide-raimondi/neon-impact.git)
+git clone https://github.com/davide-raimondi/neon-impact.git
 ```
 2. Apri il file `index.html` nel tuo browser.
 
