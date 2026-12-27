@@ -2,6 +2,11 @@
 
 *2D arcade space shooter with multi-phase boss fights, built as a single HTML file. Playable in the browser, no install needed.*
 
+
+<p align="center">
+  <img src="https://image.thum.io/get/width/540/https://davide-raimondi.github.io/neon-impact/" alt="Schermata di neon-impact" width="320" />
+</p>
+
 > Sparatutto arcade 2D e boss-rush sviluppato in architettura single-file e ottimizzato per il web mobile.
 
 [![Gioca Ora](https://img.shields.io/badge/GIOCA%20ORA-Live%20su%20GitHub%20Pages-success?style=for-the-badge&logo=github)](https://davide-raimondi.github.io/neon-impact/)
